@@ -1,0 +1,44 @@
+# Node
+node_modules/
+dist/
+build/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# Env files
+.env
+.env.local
+.env.production
+.env.*.local
+
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.iml
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Docker
+infrastructure/docker/.env
+
+# Backups
+backups/
+*.sql.gz
+
+# Uploads
+uploads/
+tmp/

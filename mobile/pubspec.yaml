@@ -1,0 +1,120 @@
+name: christianmovies
+description: ChristianMovies - Stream Faith. Live Truth.
+version: 1.0.0+1
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State Management
+  flutter_riverpod: ^2.5.1
+  riverpod_annotation: ^2.3.5
+
+  # Navigation
+  go_router: ^14.2.0
+
+  # HTTP & API
+  dio: ^5.6.0
+  retrofit: ^4.1.0
+  json_annotation: ^4.9.0
+
+  # Storage
+  flutter_secure_storage: ^9.2.2
+  hive_flutter: ^1.1.0
+  shared_preferences: ^2.3.1
+
+  # Video Player
+  video_player: ^2.9.1
+  chewie: ^1.8.1
+  better_player: ^0.0.84
+
+  # Auth
+  google_sign_in: ^6.2.1
+  sign_in_with_apple: ^6.1.1
+  local_auth: ^2.3.0
+
+  # UI
+  flutter_animate: ^4.5.0
+  shimmer: ^3.0.0
+  cached_network_image: ^3.4.0
+  flutter_svg: ^2.0.10+1
+  lottie: ^3.1.2
+  smooth_page_indicator: ^1.2.0+3
+  carousel_slider: ^5.0.0
+  pull_to_refresh: ^2.0.0
+  infinite_scroll_pagination: ^4.0.0
+  flutter_rating_bar: ^4.0.1
+  percent_indicator: ^4.2.3
+
+  # Payments
+  flutter_stripe: ^10.2.0
+  paystack_flutter: ^1.0.4
+
+  # Connectivity
+  connectivity_plus: ^6.0.3
+
+  # Notifications
+  firebase_core: ^3.3.0
+  firebase_messaging: ^15.1.0
+  flutter_local_notifications: ^17.2.2
+
+  # Downloads
+  background_downloader: ^8.5.4
+  path_provider: ^2.1.4
+
+  # Analytics
+  firebase_analytics: ^11.3.0
+
+  # Utils
+  intl: ^0.19.0
+  equatable: ^2.0.5
+  freezed_annotation: ^2.4.4
+  uuid: ^4.4.2
+  url_launcher: ^6.3.0
+  share_plus: ^10.0.0
+  image_picker: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  build_runner: ^2.4.12
+  riverpod_generator: ^2.4.3
+  retrofit_generator: ^8.1.0
+  json_serializable: ^6.8.0
+  freezed: ^2.5.7
+  hive_generator: ^2.0.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/fonts/
+    - assets/lottie/
+    - assets/icons/
+  fonts:
+    - family: Cinzel
+      fonts:
+        - asset: assets/fonts/Cinzel-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Cinzel-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Cinzel-ExtraBold.ttf
+          weight: 800
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700

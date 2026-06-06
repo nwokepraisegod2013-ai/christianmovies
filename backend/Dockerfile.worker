@@ -1,0 +1,53 @@
+# ─── Stage 1: Builder ─────────────────────────────────────────────────────────
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Build tools for native modules
+RUN apk add --no-cache python3 make g++
+
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+
+RUN npx prisma generate
+RUN npm run build
+RUN npm prune --production
+
+# ─── Stage 2: Production Worker ───────────────────────────────────────────────
+FROM node:20-alpine AS production
+
+WORKDIR /app
+
+# FFmpeg is REQUIRED for video transcoding
+RUN apk add --no-cache \
+    ffmpeg \
+    ffmpeg-libs \
+    curl \
+    tini \
+    && ffmpeg -version
+
+# Non-root user
+RUN addgroup -g 1001 -S nodejs && \
+    adduser  -u 1001 -S worker  -G nodejs
+
+# Copy built output
+COPY --from=builder --chown=worker:nodejs /app/dist         ./dist
+COPY --from=builder --chown=worker:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=worker:nodejs /app/prisma       ./prisma
+COPY --from=builder --chown=worker:nodejs /app/package.json ./package.json
+
+# Temp scratch space for video processing
+RUN mkdir -p /tmp/cm-uploads && chown worker:nodejs /tmp/cm-uploads
+
+USER worker
+
+# Worker does not expose an HTTP port
+ENTRYPOINT ["/sbin/tini", "--"]
+
+HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
+  CMD node -e "require('bull'); console.log('ok')" || exit 1
+
+# Start only the worker entry point (not the full HTTP server)
+CMD ["node", "dist/workers/worker.entry"]

@@ -1,0 +1,648 @@
+// ─── Prisma Schema — ChristianMovies ─────────────────────────────────────────
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["fullTextSearch", "fullTextIndex"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  USER
+  ADMIN
+  MODERATOR
+  CONTENT_MANAGER
+}
+
+enum ContentStatus {
+  DRAFT
+  PROCESSING
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ContentRating {
+  G
+  PG
+  PG_13   @map("PG-13")
+  TV_G    @map("TV-G")
+  TV_PG   @map("TV-PG")
+  TV_14   @map("TV-14")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELED
+  UNPAID
+  INCOMPLETE
+}
+
+enum PaymentProvider {
+  STRIPE
+  PAYSTACK
+  FLUTTERWAVE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum VideoQuality {
+  AUTO
+  P240   @map("240p")
+  P480   @map("480p")
+  P720   @map("720p")
+  P1080  @map("1080p")
+  K4     @map("4k")
+}
+
+enum NotificationType {
+  NEW_CONTENT
+  LIVE_STARTING
+  SUBSCRIPTION_EXPIRING
+  SUBSCRIPTION_RENEWED
+  PAYMENT_FAILED
+  WATCH_PARTY_INVITE
+  SYSTEM
+}
+
+// ─── User ─────────────────────────────────────────────────────────────────────
+
+model User {
+  id          String   @id @default(uuid())
+  email       String   @unique
+  password    String?  // null for OAuth users
+  firstName   String
+  lastName    String
+  avatarUrl   String?
+  role        UserRole @default(USER)
+  isEmailVerified Boolean @default(false)
+  emailVerifyToken String?
+  passwordResetToken String?
+  passwordResetExpires DateTime?
+  lastLoginAt DateTime?
+  lastLoginIp String?
+  isActive    Boolean  @default(true)
+
+  // Preferences
+  language          String  @default("en")
+  subtitleLanguage  String  @default("en")
+  autoplay          Boolean @default(true)
+  videoQuality      VideoQuality @default(AUTO)
+  notificationsEnabled Boolean @default(true)
+  emailNotifications   Boolean @default(true)
+  parentalControlEnabled Boolean @default(false)
+  parentalControlPin     String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  oauthAccounts   OAuthAccount[]
+  subscription    Subscription?
+  payments        Payment[]
+  watchHistory    WatchHistory[]
+  watchProgress   WatchProgress[]
+  favorites       Favorite[]
+  reviews         Review[]
+  downloads       Download[]
+  devices         Device[]
+  notifications   Notification[]
+  watchParties    WatchParty[]    @relation("HostedParties")
+  watchParticipations WatchPartyParticipant[]
+  refreshTokens   RefreshToken[]
+
+  @@map("users")
+}
+
+model OAuthAccount {
+  id           String @id @default(uuid())
+  userId       String
+  provider     String  // google, apple
+  providerId   String
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerId])
+  @@map("oauth_accounts")
+}
+
+model RefreshToken {
+  id          String   @id @default(uuid())
+  userId      String
+  token       String   @unique
+  expiresAt   DateTime
+  deviceId    String?
+  ipAddress   String?
+  userAgent   String?
+  isRevoked   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model Device {
+  id          String   @id @default(uuid())
+  userId      String
+  deviceId    String
+  deviceName  String?
+  deviceType  String?  // mobile, web, tv
+  platform    String?
+  lastSeenAt  DateTime @default(now())
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceId])
+  @@map("devices")
+}
+
+// ─── Content ──────────────────────────────────────────────────────────────────
+
+model Movie {
+  id              String        @id @default(uuid())
+  slug            String        @unique
+  title           String
+  description     String        @db.Text
+  longDescription String?       @db.Text
+  releaseYear     Int
+  duration        Int           // seconds
+  rating          ContentRating @default(PG)
+  country         String        @default("NG")
+  language        String        @default("en")
+  status          ContentStatus @default(DRAFT)
+  isFeatured      Boolean       @default(false)
+  isPremium       Boolean       @default(true)
+  isDownloadable  Boolean       @default(true)
+  thumbnailUrl    String?
+  backdropUrl     String?
+  trailerUrl      String?
+  videoS3Key      String?       // raw uploaded file
+  hlsS3Prefix     String?       // processed HLS segments prefix
+  director        String?
+  averageRating   Float         @default(0)
+  totalRatings    Int           @default(0)
+  totalViews      Int           @default(0)
+  metaKeywords    String[]
+
+  studioId    String?
+  ministryId  String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  studio          Studio?          @relation(fields: [studioId], references: [id])
+  ministry        Ministry?        @relation(fields: [ministryId], references: [id])
+  genres          MovieGenre[]
+  categories      MovieCategory[]
+  cast            CastMember[]
+  subtitleTracks  SubtitleTrack[]
+  watchHistory    WatchHistory[]
+  watchProgress   WatchProgress[]
+  favorites       Favorite[]
+  reviews         Review[]
+  downloads       Download[]
+  tags            MovieTag[]
+  watchParties    WatchParty[]
+
+  @@fulltext([title, description])
+  @@map("movies")
+}
+
+model Series {
+  id          String        @id @default(uuid())
+  slug        String        @unique
+  title       String
+  description String        @db.Text
+  thumbnailUrl String?
+  backdropUrl  String?
+  status      ContentStatus @default(DRAFT)
+  isPremium   Boolean       @default(true)
+  releaseYear Int
+  averageRating Float       @default(0)
+  totalRatings  Int         @default(0)
+  studioId    String?
+  ministryId  String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  studio    Studio?    @relation(fields: [studioId], references: [id])
+  ministry  Ministry?  @relation(fields: [ministryId], references: [id])
+  seasons   Season[]
+  genres    SeriesGenre[]
+
+  @@map("series")
+}
+
+model Season {
+  id           String  @id @default(uuid())
+  seriesId     String
+  seasonNumber Int
+  title        String
+  description  String? @db.Text
+  thumbnailUrl String?
+  releaseYear  Int
+
+  series   Series    @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+
+  @@unique([seriesId, seasonNumber])
+  @@map("seasons")
+}
+
+model Episode {
+  id            String  @id @default(uuid())
+  seasonId      String
+  episodeNumber Int
+  title         String
+  description   String  @db.Text
+  duration      Int
+  thumbnailUrl  String?
+  videoS3Key    String?
+  hlsS3Prefix   String?
+  hasSubtitles  Boolean @default(false)
+
+  season          Season           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  subtitleTracks  SubtitleTrack[]
+  watchProgress   WatchProgress[]
+  watchHistory    WatchHistory[]
+
+  @@unique([seasonId, episodeNumber])
+  @@map("episodes")
+}
+
+model Genre {
+  id   String @id @default(uuid())
+  name String @unique
+  slug String @unique
+  icon String?
+
+  movies  MovieGenre[]
+  series  SeriesGenre[]
+
+  @@map("genres")
+}
+
+model MovieGenre {
+  movieId String
+  genreId String
+
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, genreId])
+  @@map("movie_genres")
+}
+
+model SeriesGenre {
+  seriesId String
+  genreId  String
+
+  series Series @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  genre  Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([seriesId, genreId])
+  @@map("series_genres")
+}
+
+model Category {
+  id           String @id @default(uuid())
+  name         String @unique
+  slug         String @unique
+  description  String? @db.Text
+  thumbnailUrl String?
+  sortOrder    Int    @default(0)
+
+  movies MovieCategory[]
+
+  @@map("categories")
+}
+
+model MovieCategory {
+  movieId    String
+  categoryId String
+
+  movie    Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, categoryId])
+  @@map("movie_categories")
+}
+
+model Tag {
+  id   String @id @default(uuid())
+  name String @unique
+  slug String @unique
+
+  movies MovieTag[]
+
+  @@map("tags")
+}
+
+model MovieTag {
+  movieId String
+  tagId   String
+
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  tag   Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, tagId])
+  @@map("movie_tags")
+}
+
+model CastMember {
+  id      String @id @default(uuid())
+  movieId String
+  name    String
+  role    String
+  avatarUrl String?
+
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@map("cast_members")
+}
+
+model SubtitleTrack {
+  id        String @id @default(uuid())
+  language  String
+  label     String
+  s3Key     String
+  movieId   String?
+  episodeId String?
+
+  movie   Movie?   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@map("subtitle_tracks")
+}
+
+model Studio {
+  id      String @id @default(uuid())
+  name    String @unique
+  logoUrl String?
+  country String @default("NG")
+  website String?
+
+  movies Movie[]
+  series Series[]
+
+  @@map("studios")
+}
+
+model Ministry {
+  id      String @id @default(uuid())
+  name    String @unique
+  logoUrl String?
+  website String?
+  country String @default("NG")
+  isPartner Boolean @default(false)
+
+  movies      Movie[]
+  series      Series[]
+  liveStreams  LiveStream[]
+
+  @@map("ministries")
+}
+
+// ─── Subscription & Billing ───────────────────────────────────────────────────
+
+model Plan {
+  id              String   @id @default(uuid())
+  name            String   @unique
+  slug            String   @unique
+  description     String?
+  priceMonthly    Int      // in kobo/cents
+  priceYearly     Int
+  currency        String   @default("NGN")
+  maxProfiles     Int      @default(1)
+  maxDownloads    Int      @default(5)
+  qualityLimit    VideoQuality @default(P1080)
+  features        String[]
+  isPopular       Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  stripePriceIdMonthly String?
+  stripePriceIdYearly  String?
+  paystackPlanCodeMonthly String?
+  paystackPlanCodeYearly  String?
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id                  String             @id @default(uuid())
+  userId              String             @unique
+  planId              String
+  status              SubscriptionStatus @default(INCOMPLETE)
+  currentPeriodStart  DateTime
+  currentPeriodEnd    DateTime
+  cancelAtPeriodEnd   Boolean            @default(false)
+  paymentProvider     PaymentProvider
+  providerSubId       String?            // Stripe/Paystack subscription ID
+  trialEnd            DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@map("subscriptions")
+}
+
+model Payment {
+  id          String        @id @default(uuid())
+  userId      String
+  amount      Int
+  currency    String        @default("NGN")
+  status      PaymentStatus @default(PENDING)
+  provider    PaymentProvider
+  providerPaymentId String?
+  description String?
+  metadata    Json?
+  createdAt   DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("payments")
+}
+
+// ─── Watch Activity ───────────────────────────────────────────────────────────
+
+model WatchHistory {
+  id          String   @id @default(uuid())
+  userId      String
+  movieId     String?
+  episodeId   String?
+  watchedAt   DateTime @default(now())
+  deviceType  String?
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie   Movie?   @relation(fields: [movieId], references: [id], onDelete: SetNull)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+
+  @@map("watch_history")
+}
+
+model WatchProgress {
+  id          String  @id @default(uuid())
+  userId      String
+  movieId     String?
+  episodeId   String?
+  position    Int     // seconds
+  duration    Int     // seconds
+  percentage  Int     // 0-100
+  completed   Boolean @default(false)
+  updatedAt   DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie   Movie?   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@unique([userId, episodeId])
+  @@map("watch_progress")
+}
+
+model Favorite {
+  id      String   @id @default(uuid())
+  userId  String
+  movieId String
+  addedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@map("favorites")
+}
+
+model Download {
+  id          String   @id @default(uuid())
+  userId      String
+  movieId     String
+  deviceId    String?
+  quality     VideoQuality @default(P720)
+  expiresAt   DateTime
+  downloadedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@map("downloads")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  userId     String
+  movieId    String
+  rating     Int      // 1-5
+  comment    String?  @db.Text
+  isVerified Boolean  @default(false)
+  likes      Int      @default(0)
+  isHidden   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@map("reviews")
+}
+
+// ─── Live Streaming ───────────────────────────────────────────────────────────
+
+model LiveStream {
+  id          String   @id @default(uuid())
+  title       String
+  description String?  @db.Text
+  ministryId  String?
+  thumbnailUrl String?
+  rtmpKey      String  @unique
+  hlsUrl       String?
+  viewerCount  Int     @default(0)
+  isLive       Boolean @default(false)
+  chatEnabled  Boolean @default(true)
+  startedAt    DateTime?
+  scheduledAt  DateTime?
+  endedAt      DateTime?
+  createdAt    DateTime @default(now())
+
+  ministry Ministry? @relation(fields: [ministryId], references: [id])
+
+  @@map("live_streams")
+}
+
+// ─── Watch Party ──────────────────────────────────────────────────────────────
+
+model WatchParty {
+  id              String  @id @default(uuid())
+  hostId          String
+  movieId         String
+  roomCode        String  @unique
+  isPlaying       Boolean @default(false)
+  currentPosition Int     @default(0)
+  maxParticipants Int     @default(10)
+  isPublic        Boolean @default(false)
+  createdAt       DateTime @default(now())
+  expiresAt       DateTime
+
+  host         User   @relation("HostedParties", fields: [hostId], references: [id])
+  movie        Movie  @relation(fields: [movieId], references: [id])
+  participants WatchPartyParticipant[]
+
+  @@map("watch_parties")
+}
+
+model WatchPartyParticipant {
+  id         String   @id @default(uuid())
+  partyId    String
+  userId     String
+  isHost     Boolean  @default(false)
+  joinedAt   DateTime @default(now())
+
+  party WatchParty @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([partyId, userId])
+  @@map("watch_party_participants")
+}
+
+// ─── Notifications ────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  imageUrl  String?
+  actionUrl String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
